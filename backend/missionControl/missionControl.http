@@ -1,0 +1,27 @@
+@missionControl_HostAddress = http://localhost:5156
+
+GET {{missionControl_HostAddress}}/api/assignments
+Accept: application/json
+
+###
+
+# @name createAssignment
+POST {{missionControl_HostAddress}}/api/assignments
+Content-Type: application/json
+
+{
+  "name": "Systemförvaltning",
+  "customer": "Exempelkunden",
+  "soldHours": 100,
+  "contractAmountSek": 125000
+}
+
+###
+
+POST {{missionControl_HostAddress}}/api/assignments/{{createAssignment.response.body.$.id}}/bookings
+Content-Type: application/json
+
+{
+  "consultantName": "Kim Andersson",
+  "orderedHours": 110
+}

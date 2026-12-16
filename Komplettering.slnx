@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="backend/missionControl/missionControl.csproj" />
+  <Project Path="backend/missionControl.Tests/missionControl.Tests.csproj" />
+</Solution>
