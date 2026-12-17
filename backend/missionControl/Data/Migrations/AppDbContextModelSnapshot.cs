@@ -16,7 +16,7 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209155220_InitialCreate";
+    public override string LastMigrationId => "20261216180900_CourseReporting";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -67,21 +67,24 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAdd()
                     .HasColumnType("uuid");
 
-                b.Property<Guid>("AssignmentId")
-                    .HasColumnType("uuid");
-
                 b.Property<string>("ConsultantName")
                     .IsRequired()
                     .HasMaxLength(150)
                     .HasColumnType("character varying(150)");
 
+                b.Property<Guid>("CourseId")
+                    .HasColumnType("uuid");
+
                 b.Property<decimal>("OrderedHours")
                     .HasPrecision(10, 2)
                     .HasColumnType("numeric(10,2)");
 
+                b.Property<DateOnly?>("WorkDate")
+                    .HasColumnType("date");
+
                 b.HasKey("Id");
 
-                b.HasIndex("AssignmentId");
+                b.HasIndex("CourseId");
 
                 b.ToTable("ConsultantBookings", t =>
                     {
@@ -89,16 +92,69 @@ partial class AppDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("MissionControl.Features.Assignments.Course", b =>
+            {
+                b.Property<Guid>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("uuid");
+
+                b.Property<Guid>("AssignmentId")
+                    .HasColumnType("uuid");
+
+                b.Property<decimal>("ContractAmountSek")
+                    .HasPrecision(12, 2)
+                    .HasColumnType("numeric(12,2)");
+
+                b.Property<bool>("IsUnallocated")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasMaxLength(150)
+                    .HasColumnType("character varying(150)");
+
+                b.Property<decimal>("SoldHours")
+                    .HasPrecision(10, 2)
+                    .HasColumnType("numeric(10,2)");
+
+                b.HasKey("Id");
+
+                b.HasIndex("AssignmentId");
+
+                b.ToTable("Courses", t =>
+                    {
+                        t.HasCheckConstraint("CK_Courses_ContractAmountSek", "\"ContractAmountSek\" >= 0");
+
+                        t.HasCheckConstraint("CK_Courses_SoldHours", "\"SoldHours\" > 0 OR (\"IsUnallocated\" AND \"SoldHours\" = 0)");
+                    });
+            });
+
         modelBuilder.Entity("MissionControl.Features.Assignments.ConsultantBooking", b =>
             {
-                b.HasOne("MissionControl.Features.Assignments.Assignment", null)
+                b.HasOne("MissionControl.Features.Assignments.Course", "Course")
                     .WithMany("Bookings")
+                    .HasForeignKey("CourseId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+
+                b.Navigation("Course");
+            });
+
+        modelBuilder.Entity("MissionControl.Features.Assignments.Course", b =>
+            {
+                b.HasOne("MissionControl.Features.Assignments.Assignment", null)
+                    .WithMany("Courses")
                     .HasForeignKey("AssignmentId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
             });
 
         modelBuilder.Entity("MissionControl.Features.Assignments.Assignment", b =>
+            {
+                b.Navigation("Courses");
+            });
+
+        modelBuilder.Entity("MissionControl.Features.Assignments.Course", b =>
             {
                 b.Navigation("Bookings");
             });

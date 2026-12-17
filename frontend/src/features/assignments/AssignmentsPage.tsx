@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { AssignmentForm, BookingForm } from './AssignmentForms'
-import { assignmentsApi, type Assignment, type Booking } from './api'
+import { AssignmentForm, BookingForm, CourseForm } from './AssignmentForms'
+import { assignmentsApi, type Assignment, type Booking, type Course } from './api'
 
 const hours = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 2 })
 const sek = new Intl.NumberFormat('sv-SE', { style: 'currency', currency: 'SEK' })
@@ -8,6 +8,7 @@ const sek = new Intl.NumberFormat('sv-SE', { style: 'currency', currency: 'SEK' 
 type Editor =
   | { kind: 'new-assignment' }
   | { kind: 'edit-assignment' }
+  | { kind: 'course'; course?: Course }
   | { kind: 'booking'; booking?: Booking }
 
 export function AssignmentsPage() {
@@ -20,6 +21,7 @@ export function AssignmentsPage() {
   const [error, setError] = useState('')
   const [loadAttempt, setLoadAttempt] = useState(0)
   const selected = assignments.find((item) => item.id === selectedId)
+  const courses = selected?.courses.filter((course) => !course.isUnallocated) ?? []
 
   useEffect(() => {
     const controller = new AbortController()
@@ -118,7 +120,7 @@ export function AssignmentsPage() {
 
                 <dl className="metrics">
                   <div><dt>Sålda timmar</dt><dd>{hours.format(selected.soldHours)} tim</dd></div>
-                  <div><dt>Beställda timmar</dt><dd>{hours.format(selected.orderedHours)} tim</dd></div>
+                  <div><dt>Registrerade timmar</dt><dd>{hours.format(selected.orderedHours)} tim</dd></div>
                   <div><dt>Avtalat exkl. moms</dt><dd>{sek.format(selected.contractAmountSek)}</dd></div>
                 </dl>
 
@@ -126,7 +128,7 @@ export function AssignmentsPage() {
                   {selected.isOverbooked && (
                     <p className="warning">
                       <strong>Avtalsramen överskrids.</strong>{' '}
-                      Beställda timmar överstiger sålda med {hours.format(selected.exceededHours)} tim.
+                      Registrerade timmar överstiger sålda med {hours.format(selected.exceededHours)} tim.
                     </p>
                   )}
                 </div>
@@ -141,33 +143,66 @@ export function AssignmentsPage() {
                 )}
 
                 <div className="section-header bookings-header">
-                  <h3>Konsultbokningar</h3>
-                  <button disabled={busy} onClick={() => openEditor({ kind: 'booking' })}>Lägg till bokning</button>
+                  <h3>Kurser</h3>
+                  <button disabled={busy} onClick={() => openEditor({ kind: 'course' })}>Lägg till kurs</button>
+                </div>
+
+                {editor?.kind === 'course' && (
+                  <div className="editor">
+                    <h3>{editor.course ? 'Ändra kurs' : 'Ny kurs'}</h3>
+                    <CourseForm key={editor.course?.id ?? 'new-course'} initial={editor.course} busy={busy}
+                      onCancel={() => openEditor()}
+                      onSave={(input) => void save(() => assignmentsApi.saveCourse(selected.id, input, editor.course?.id))} />
+                  </div>
+                )}
+
+                {courses.length === 0 && <p className="muted">Lägg till en kurs för att registrera eller fördela timmar.</p>}
+                <ul className="bookings">
+                  {courses.map((course) => (
+                    <li key={course.id}>
+                      <div>
+                        <strong>{course.name}</strong>
+                        <span>{hours.format(course.orderedHours)} av {hours.format(course.soldHours)} tim · {sek.format(course.contractAmountSek)} exkl. moms</span>
+                        {course.exceededHours > 0 && (
+                          <span role="status">Timramen överskrids med {hours.format(course.exceededHours)} tim.</span>
+                        )}
+                      </div>
+                      <button disabled={busy} aria-label={'Ändra kurs ' + course.name}
+                        onClick={() => openEditor({ kind: 'course', course })}>Ändra</button>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="section-header bookings-header">
+                  <h3>Tidrapporter</h3>
+                  <button disabled={busy || courses.length === 0}
+                    onClick={() => openEditor({ kind: 'booking' })}>Lägg till tidrapport</button>
                 </div>
 
                 {editor?.kind === 'booking' && (
                   <div className="editor">
-                    <h3>{editor.booking ? 'Ändra bokning' : 'Ny konsultbokning'}</h3>
-                    <BookingForm key={editor.booking?.id ?? 'new-booking'} initial={editor.booking} busy={busy}
+                    <h3>{editor.booking ? 'Ändra tidrad' : 'Ny tidrapport'}</h3>
+                    <BookingForm key={editor.booking?.id ?? 'new-booking'} initial={editor.booking} busy={busy} courses={courses}
                       onCancel={() => openEditor()}
                       onSave={(input) => void save(() => assignmentsApi.saveBooking(selected.id, input, editor.booking?.id))} />
                   </div>
                 )}
 
-                {selected.bookings.length === 0 ? <p className="muted">Inga konsultbokningar ännu.</p> : (
+                {selected.bookings.length === 0 ? <p className="muted">Inga tidrapporter ännu.</p> : (
                   <ul className="bookings">
                     {selected.bookings.map((booking) => (
                       <li key={booking.id}>
                         <div>
                           <strong>{booking.consultantName}</strong>
-                          <span>{hours.format(booking.orderedHours)} tim</span>
+                          <span>{selected.courses.find((course) => course.id === booking.courseId)?.name}
+                            {' · '}{booking.workDate ?? 'Arbetsdatum saknas'}{' · '}{hours.format(booking.orderedHours)} tim</span>
                         </div>
                         <div className="row-actions">
-                          <button disabled={busy} aria-label={'Ändra bokning för ' + booking.consultantName}
+                          <button disabled={busy || courses.length === 0} aria-label={'Ändra tidrad för ' + booking.consultantName}
                             onClick={() => openEditor({ kind: 'booking', booking })}>Ändra</button>
-                          <button disabled={busy} aria-label={'Ta bort bokning för ' + booking.consultantName}
+                          <button disabled={busy} aria-label={'Ta bort tidrad för ' + booking.consultantName}
                             onClick={() => {
-                              if (window.confirm('Ta bort bokningen för ' + booking.consultantName + '?')) {
+                              if (window.confirm('Ta bort tidraden för ' + booking.consultantName + '?')) {
                                 void save(() => assignmentsApi.deleteBooking(selected.id, booking.id))
                               }
                             }}>Ta bort</button>
@@ -176,11 +211,55 @@ export function AssignmentsPage() {
                     ))}
                   </ul>
                 )}
+                <BillingSummary assignment={selected} courses={courses} />
               </>
-            ) : <p className="muted">Skapa ett uppdrag för att lägga in avtalsram och konsultbokningar.</p>}
+            ) : <p className="muted">Skapa ett uppdrag för att lägga till kurser och rapportera tid.</p>}
           </section>
         </div>
       )}
     </main>
+  )
+}
+
+function BillingSummary({ assignment, courses }: { assignment: Assignment; courses: Course[] }) {
+  const [month, setMonth] = useState(() => {
+    const now = new Date()
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+  })
+
+  const monthTotals = new Map<string, number>()
+  let undated = 0
+  for (const booking of assignment.bookings) {
+    const hundredths = Math.round(booking.orderedHours * 100)
+    if (!booking.workDate) {
+      undated += hundredths
+    } else if (booking.workDate.slice(0, 7) === month) {
+      monthTotals.set(booking.courseId, (monthTotals.get(booking.courseId) ?? 0) + hundredths)
+    }
+  }
+  const total = [...monthTotals.values()].reduce((sum, value) => sum + value, 0)
+
+  return (
+    <section aria-labelledby="billing-title">
+      <div className="section-header bookings-header">
+        <h3 id="billing-title">Fakturaunderlag</h3>
+        <label>Månad <input type="month" value={month} onChange={(event) => setMonth(event.target.value)} /></label>
+      </div>
+      {month && (
+        <table className="billing">
+          <thead><tr><th scope="col">Kurs</th><th scope="col">Rapporterade timmar</th></tr></thead>
+          <tbody>
+            {courses.map((course) => (
+              <tr key={course.id}>
+                <th scope="row">{course.name}</th>
+                <td>{hours.format((monthTotals.get(course.id) ?? 0) / 100)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot><tr><th scope="row">Summa för uppdraget</th><td>{hours.format(total / 100)}</td></tr></tfoot>
+        </table>
+      )}
+      {undated > 0 && <p className="muted">{hours.format(undated / 100)} äldre timmar saknar arbetsdatum och ligger utanför månadsunderlaget.</p>}
+    </section>
   )
 }

@@ -1,20 +1,31 @@
 export type BookingInput = {
   consultantName: string
   orderedHours: number
+  courseId: string
+  workDate: string | null
 }
 
 export type Booking = BookingInput & { id: string }
 
-export type AssignmentInput = {
+export type CourseInput = {
   name: string
-  customer: string
   soldHours: number
   contractAmountSek: number
+}
+
+export type AssignmentInput = CourseInput & { customer: string }
+
+export type Course = CourseInput & {
+  id: string
+  isUnallocated: boolean
+  orderedHours: number
+  exceededHours: number
 }
 
 export type Assignment = AssignmentInput & {
   id: string
   bookings: Booking[]
+  courses: Course[]
   orderedHours: number
   exceededHours: number
   isOverbooked: boolean
@@ -31,7 +42,7 @@ async function request<T>(path = '', options?: RequestInit): Promise<T> {
     }
 
     if (response.status === 404) {
-      throw new Error('Uppdraget eller bokningen kunde inte hittas. Uppdatera sidan och försök igen.')
+      throw new Error('Uppdraget, kursen eller tidraden kunde inte hittas. Uppdatera sidan och försök igen.')
     }
 
     throw new Error('Det gick inte att slutföra åtgärden. Försök igen.')
@@ -40,7 +51,7 @@ async function request<T>(path = '', options?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
-function save(path: string, method: 'PUT' | 'POST', data: AssignmentInput | BookingInput) {
+function save(path: string, method: 'PUT' | 'POST', data: CourseInput | AssignmentInput | BookingInput) {
   return request<Assignment>(path, {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -52,6 +63,10 @@ export const assignmentsApi = {
   list: (signal: AbortSignal) => request<Assignment[]>('', { signal }),
   saveAssignment: (input: AssignmentInput, id?: string) =>
     id ? save('/' + id, 'PUT', input) : save('', 'POST', input),
+  saveCourse: (assignmentId: string, input: CourseInput, id?: string) => {
+    const path = '/' + assignmentId + '/courses'
+    return id ? save(path + '/' + id, 'PUT', input) : save(path, 'POST', input)
+  },
   saveBooking: (assignmentId: string, input: BookingInput, id?: string) => {
     const path = '/' + assignmentId + '/bookings'
     return id ? save(path + '/' + id, 'PUT', input) : save(path, 'POST', input)

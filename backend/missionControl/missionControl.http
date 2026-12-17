@@ -18,10 +18,24 @@ Content-Type: application/json
 
 ###
 
+# @name createCourse
+POST {{missionControl_HostAddress}}/api/assignments/{{createAssignment.response.body.$.id}}/courses
+Content-Type: application/json
+
+{
+  "name": "Grundkurs",
+  "soldHours": 25,
+  "contractAmountSek": 30000
+}
+
+###
+
 POST {{missionControl_HostAddress}}/api/assignments/{{createAssignment.response.body.$.id}}/bookings
 Content-Type: application/json
 
 {
   "consultantName": "Kim Andersson",
-  "orderedHours": 110
+  "orderedHours": 8,
+  "courseId": "{{createCourse.response.body.$.courses[0].id}}",
+  "workDate": "2026-12-14"
 }
